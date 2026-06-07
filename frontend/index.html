@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal Corporativo - Inicio de Sesion</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: #1f2937;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            color: #e5e7eb;
+        }
+        .card {
+            background: #111827;
+            padding: 2.5rem;
+            border-radius: 10px;
+            width: 360px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        h1 {
+            font-size: 1.4rem;
+            margin-bottom: 0.3rem;
+            text-align: center;
+        }
+        .subtitulo {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #9ca3af;
+            margin-bottom: 1.8rem;
+        }
+        label {
+            display: block;
+            font-size: 0.85rem;
+            margin-bottom: 0.35rem;
+            color: #d1d5db;
+        }
+        input {
+            width: 100%;
+            padding: 0.65rem;
+            margin-bottom: 1.1rem;
+            border: 1px solid #374151;
+            border-radius: 6px;
+            background: #1f2937;
+            color: #f9fafb;
+            font-size: 0.95rem;
+        }
+        button {
+            width: 100%;
+            padding: 0.7rem;
+            border: none;
+            border-radius: 6px;
+            background: #2563eb;
+            color: #fff;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        button:hover { background: #1d4ed8; }
+        #mensaje {
+            margin-top: 1rem;
+            font-size: 0.85rem;
+            text-align: center;
+            min-height: 1.2rem;
+        }
+        .error { color: #f87171; }
+        .ok { color: #34d399; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Portal Corporativo</h1>
+        <p class="subtitulo">Acceso interno de empleados</p>
+
+        <!-- Formulario sin validaciones estrictas del lado del cliente (intencional). -->
+        <form id="loginForm">
+            <label for="username">Usuario</label>
+            <input type="text" id="username" name="username" autocomplete="off">
+
+            <label for="password">Contrasena</label>
+            <input type="password" id="password" name="password" autocomplete="off">
+
+            <button type="submit">Iniciar sesion</button>
+        </form>
+
+        <p id="mensaje"></p>
+    </div>
+
+    <script>
+        const form = document.getElementById("loginForm");
+        const mensaje = document.getElementById("mensaje");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            mensaje.textContent = "";
+            mensaje.className = "";
+
+            // Se envia la entrada tal cual, sin sanitizar ni validar (intencional).
+            const username = document.getElementById("username").value;
+            const password = document.getElementById("password").value;
+
+            try {
+                const respuesta = await fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username: username, password: password })
+                });
+
+                const datos = await respuesta.json();
+
+                if (respuesta.ok) {
+                    mensaje.className = "ok";
+                    mensaje.textContent = datos.mensaje + " - Bienvenido " + datos.nombreCompleto;
+
+                    // Se redirige al dashboard del propio usuario.
+                    // El emp_id viaja por la URL: vector de la vulnerabilidad IDOR.
+                    setTimeout(function () {
+                        window.location.href = "dashboard.html?emp_id=" + datos.id;
+                    }, 800);
+                } else {
+                    mensaje.className = "error";
+                    mensaje.textContent = datos.mensaje || "Credenciales invalidas";
+                }
+            } catch (err) {
+                mensaje.className = "error";
+                mensaje.textContent = "Error de conexion: " + err.message;
+            }
+        });
+    </script>
+</body>
+</html>

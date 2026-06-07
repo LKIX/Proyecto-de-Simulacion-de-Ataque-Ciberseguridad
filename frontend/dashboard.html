@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal Corporativo - Perfil de Empleado</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: #1f2937;
+            color: #e5e7eb;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+        .barra {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 720px;
+            margin: 0 auto 1.5rem auto;
+        }
+        .barra h1 { font-size: 1.3rem; }
+        .barra a {
+            color: #60a5fa;
+            text-decoration: none;
+            font-size: 0.9rem;
+        }
+        .panel {
+            background: #111827;
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        .buscador {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .buscador input {
+            flex: 1;
+            padding: 0.6rem;
+            border: 1px solid #374151;
+            border-radius: 6px;
+            background: #1f2937;
+            color: #f9fafb;
+        }
+        .buscador button {
+            padding: 0.6rem 1.1rem;
+            border: none;
+            border-radius: 6px;
+            background: #2563eb;
+            color: #fff;
+            cursor: pointer;
+        }
+        .buscador button:hover { background: #1d4ed8; }
+        .fila {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.8rem 0;
+            border-bottom: 1px solid #374151;
+        }
+        .fila:last-child { border-bottom: none; }
+        .etiqueta { color: #9ca3af; }
+        .valor { font-weight: 600; }
+        .salario { color: #34d399; }
+        #estado {
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            text-align: center;
+            color: #f87171;
+            min-height: 1.2rem;
+        }
+        .oculto { display: none; }
+    </style>
+</head>
+<body>
+    <div class="barra">
+        <h1>Perfil de Empleado</h1>
+        <a href="index.html">Cerrar sesion</a>
+    </div>
+
+    <div class="panel">
+        <!-- Buscador que permite cambiar el emp_id manualmente: vector IDOR. -->
+        <div class="buscador">
+            <input type="text" id="empIdInput" placeholder="ID de empleado a consultar">
+            <button id="btnConsultar">Consultar</button>
+        </div>
+
+        <div id="perfil" class="oculto">
+            <div class="fila"><span class="etiqueta">ID</span><span class="valor" id="f-id"></span></div>
+            <div class="fila"><span class="etiqueta">Usuario</span><span class="valor" id="f-username"></span></div>
+            <div class="fila"><span class="etiqueta">Nombre completo</span><span class="valor" id="f-nombre"></span></div>
+            <div class="fila"><span class="etiqueta">Rol</span><span class="valor" id="f-rol"></span></div>
+            <div class="fila"><span class="etiqueta">Salario</span><span class="valor salario" id="f-salario"></span></div>
+        </div>
+
+        <p id="estado"></p>
+    </div>
+
+    <script>
+        const perfil = document.getElementById("perfil");
+        const estado = document.getElementById("estado");
+        const empIdInput = document.getElementById("empIdInput");
+
+        // Lee el parametro emp_id directamente de la URL (?emp_id=...).
+        function obtenerEmpIdDeUrl() {
+            const params = new URLSearchParams(window.location.search);
+            return params.get("emp_id");
+        }
+
+        // Consulta el endpoint vulnerable a IDOR sin ninguna verificacion.
+        async function consultarEmpleado(empId) {
+            perfil.classList.add("oculto");
+            estado.textContent = "";
+
+            try {
+                const respuesta = await fetch("/api/employees/view?emp_id=" + encodeURIComponent(empId));
+                const datos = await respuesta.json();
+
+                if (respuesta.ok) {
+                    document.getElementById("f-id").textContent = datos.id;
+                    document.getElementById("f-username").textContent = datos.username;
+                    document.getElementById("f-nombre").textContent = datos.nombreCompleto;
+                    document.getElementById("f-rol").textContent = datos.rol;
+                    document.getElementById("f-salario").textContent = "$ " + datos.salario;
+                    perfil.classList.remove("oculto");
+                } else {
+                    estado.textContent = datos.mensaje || "No se pudo obtener el perfil";
+                }
+            } catch (err) {
+                estado.textContent = "Error de conexion: " + err.message;
+            }
+        }
+
+        // Boton de consulta: usa el ID escrito a mano (manipulacion del parametro).
+        document.getElementById("btnConsultar").addEventListener("click", function () {
+            const empId = empIdInput.value;
+            if (empId !== "") {
+                window.history.replaceState(null, "", "dashboard.html?emp_id=" + empId);
+                consultarEmpleado(empId);
+            }
+        });
+
+        // Al cargar la pagina, consulta el emp_id presente en la URL.
+        const empIdUrl = obtenerEmpIdDeUrl();
+        if (empIdUrl !== null) {
+            empIdInput.value = empIdUrl;
+            consultarEmpleado(empIdUrl);
+        }
+    </script>
+</body>
+</html>
