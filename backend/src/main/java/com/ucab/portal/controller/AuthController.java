@@ -2,6 +2,8 @@ package com.ucab.portal.controller;
 
 import com.ucab.portal.model.Empleado;
 import com.ucab.portal.repository.AuthRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -14,12 +16,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Controlador de autenticacion.
+ * Controlador de autenticacion — version sanitizada.
  *
- * Endpoint: POST /api/auth/login  (recibe credenciales como cuerpo JSON).
- *
- * Punto de inyeccion obligatoria (Riesgo ID 2). La validacion real ocurre en
- * {@link AuthRepository#login(String, String)} mediante concatenacion SQL.
+ * PARCHE sesion:
+ * Tras una autenticacion exitosa, el username del empleado se almacena en la
+ * sesion HTTP del servidor (HttpSession). Esto permite que EmployeeController
+ * identifique al solicitante sin depender de parametros controlados por el
+ * cliente, cerrando el vector IDOR.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -33,7 +36,10 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, Object>> login(@RequestBody Map<String, String> credenciales) {
+    public ResponseEntity<Map<String, Object>> login(
+            @RequestBody Map<String, String> credenciales,
+            HttpServletRequest request) {
+
         String username = credenciales.get("username");
         String password = credenciales.get("password");
 
@@ -42,6 +48,9 @@ public class AuthController {
         Map<String, Object> respuesta = new HashMap<>();
 
         if (empleado != null) {
+            HttpSession session = request.getSession(true);
+            session.setAttribute("username", empleado.getUsername());
+
             respuesta.put("mensaje", "Inicio de sesion exitoso");
             respuesta.put("id", empleado.getId());
             respuesta.put("username", empleado.getUsername());

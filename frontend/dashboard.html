@@ -83,12 +83,6 @@
     </div>
 
     <div class="panel">
-        <!-- Buscador que permite cambiar el emp_id manualmente: vector IDOR. -->
-        <div class="buscador">
-            <input type="text" id="empIdInput" placeholder="ID de empleado a consultar">
-            <button id="btnConsultar">Consultar</button>
-        </div>
-
         <div id="perfil" class="oculto">
             <div class="fila"><span class="etiqueta">ID</span><span class="valor" id="f-id"></span></div>
             <div class="fila"><span class="etiqueta">Usuario</span><span class="valor" id="f-username"></span></div>
@@ -103,21 +97,10 @@
     <script>
         const perfil = document.getElementById("perfil");
         const estado = document.getElementById("estado");
-        const empIdInput = document.getElementById("empIdInput");
 
-        // Lee el parametro emp_id directamente de la URL (?emp_id=...).
-        function obtenerEmpIdDeUrl() {
-            const params = new URLSearchParams(window.location.search);
-            return params.get("emp_id");
-        }
-
-        // Consulta el endpoint vulnerable a IDOR sin ninguna verificacion.
-        async function consultarEmpleado(empId) {
-            perfil.classList.add("oculto");
-            estado.textContent = "";
-
+        async function cargarPerfil() {
             try {
-                const respuesta = await fetch("/api/employees/view?emp_id=" + encodeURIComponent(empId));
+                const respuesta = await fetch("/api/employees/view");
                 const datos = await respuesta.json();
 
                 if (respuesta.ok) {
@@ -127,6 +110,8 @@
                     document.getElementById("f-rol").textContent = datos.rol;
                     document.getElementById("f-salario").textContent = "$ " + datos.salario;
                     perfil.classList.remove("oculto");
+                } else if (respuesta.status === 401) {
+                    window.location.href = "index.html";
                 } else {
                     estado.textContent = datos.mensaje || "No se pudo obtener el perfil";
                 }
@@ -135,21 +120,7 @@
             }
         }
 
-        // Boton de consulta: usa el ID escrito a mano (manipulacion del parametro).
-        document.getElementById("btnConsultar").addEventListener("click", function () {
-            const empId = empIdInput.value;
-            if (empId !== "") {
-                window.history.replaceState(null, "", "dashboard.html?emp_id=" + empId);
-                consultarEmpleado(empId);
-            }
-        });
-
-        // Al cargar la pagina, consulta el emp_id presente en la URL.
-        const empIdUrl = obtenerEmpIdDeUrl();
-        if (empIdUrl !== null) {
-            empIdInput.value = empIdUrl;
-            consultarEmpleado(empIdUrl);
-        }
+        cargarPerfil();
     </script>
 </body>
 </html>

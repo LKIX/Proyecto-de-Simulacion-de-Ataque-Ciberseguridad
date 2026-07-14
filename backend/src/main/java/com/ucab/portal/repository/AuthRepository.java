@@ -4,30 +4,25 @@ import com.ucab.portal.model.Empleado;
 import org.springframework.stereotype.Repository;
 
 import javax.sql.DataSource;
-import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.Statement;
 
 /**
- * Repositorio de autenticacion.
+ * Repositorio de autenticacion — version sanitizada.
  *
- * ============================ VULNERABILIDAD 2 ============================
- * Inyeccion SQL (Riesgo ID 2 / CWE-89 / OWASP A05:2025).
- *
- * De forma INTENCIONAL este repositorio NO usa JPA, Hibernate ni
- * PreparedStatement. Construye la consulta concatenando directamente las
- * credenciales recibidas del usuario sobre una conexion JDBC cruda
- * (java.sql.Statement + java.sql.ResultSet), lo que permite alterar la logica
- * de la consulta mediante payloads SQL en los campos de login.
- *
- * Vector de ejemplo:  username = ' OR '1'='1   ->  elude la validacion.
- *
- * NO PARCHEAR en la fase vulnerable.
- * =========================================================================
+ * PARCHE CWE-89 / OWASP A05:2025 — Inyeccion SQL:
+ * Reemplaza java.sql.Statement por PreparedStatement. Los parametros del
+ * usuario se enlazan como literales mediante setString(), nunca como parte
+ * de la sintaxis SQL. El driver JDBC envia la plantilla y los valores por
+ * separado al servidor de base de datos, haciendo imposible alterar la
+ * logica de la consulta con payloads como "' OR 1=1 --".
  */
 @Repository
 public class AuthRepository {
+
+    private static final String SQL_LOGIN =
+            "SELECT * FROM empleados WHERE username = ? AND password = ?";
 
     private final DataSource dataSource;
 
@@ -35,38 +30,28 @@ public class AuthRepository {
         this.dataSource = dataSource;
     }
 
-    /**
-     * Valida credenciales concatenando la entrada del usuario directamente en
-     * la cadena SQL. Devuelve el {@link Empleado} si la consulta arroja al
-     * menos una fila, o {@code null} en caso contrario.
-     */
     public Empleado login(String user, String pass) {
-        // VULNERABLE: concatenacion directa de entrada no confiable.
-        String query = "SELECT * FROM empleados WHERE username = '" + user
-                + "' AND password = '" + pass + "'";
-
-        System.out.println("[AuthRepository] Ejecutando consulta: " + query);
-
         try (Connection connection = dataSource.getConnection();
-             Statement statement = connection.createStatement();
-             ResultSet resultSet = statement.executeQuery(query)) {
+             PreparedStatement ps = connection.prepareStatement(SQL_LOGIN)) {
 
-            if (resultSet.next()) {
-                Empleado empleado = new Empleado();
-                empleado.setId(resultSet.getLong("id"));
-                empleado.setUsername(resultSet.getString("username"));
-                empleado.setPassword(resultSet.getString("password"));
-                empleado.setNombreCompleto(resultSet.getString("nombre_completo"));
-                empleado.setRol(resultSet.getString("rol"));
-                BigDecimal salario = resultSet.getBigDecimal("salario");
-                empleado.setSalario(salario);
-                return empleado;
+            ps.setString(1, user);
+            ps.setString(2, pass);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    Empleado empleado = new Empleado();
+                    empleado.setId(rs.getLong("id"));
+                    empleado.setUsername(rs.getString("username"));
+                    empleado.setPassword(rs.getString("password"));
+                    empleado.setNombreCompleto(rs.getString("nombre_completo"));
+                    empleado.setRol(rs.getString("rol"));
+                    empleado.setSalario(rs.getBigDecimal("salario"));
+                    return empleado;
+                }
+                return null;
             }
-            return null;
 
         } catch (Exception e) {
-            // En un laboratorio de SQLi, exponer el error facilita el
-            // diagnostico de los payloads por parte del Red Team.
             throw new RuntimeException("Error ejecutando el login: " + e.getMessage(), e);
         }
     }

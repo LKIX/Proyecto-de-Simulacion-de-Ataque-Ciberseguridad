@@ -2,33 +2,28 @@ package com.ucab.portal.controller;
 
 import com.ucab.portal.model.Empleado;
 import com.ucab.portal.repository.EmployeeRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Controlador de consulta de perfiles de empleado.
+ * Controlador de consulta de perfiles de empleado — version sanitizada.
  *
- * Endpoint: GET /api/employees/view?emp_id=XYZ
+ * PARCHE CWE-639 / OWASP A01:2025 — Broken Access Control / IDOR:
+ * El parametro emp_id fue eliminado del endpoint. La identidad del solicitante
+ * se extrae exclusivamente de la sesion HTTP establecida por AuthController al
+ * momento del login. El cliente no puede influir en que registro se devuelve.
  *
- * ============================ VULNERABILIDAD 1 ============================
- * Broken Access Control / IDOR (Riesgo ID 1 / CWE-639 + CWE-284 /
- * OWASP A01:2025).
- *
- * De forma INTENCIONAL este controlador procesa la solicitud asumiendo
- * confianza total: NO verifica roles, NI token/cookie de sesion, NI compara la
- * identidad del solicitante contra el emp_id pedido. Cualquier usuario puede
- * leer los datos financieros de otro simplemente cambiando el parametro emp_id.
- *
- * NO PARCHEAR en la fase vulnerable.
- * =========================================================================
+ * Si no existe sesion activa, el endpoint devuelve 401 Unauthorized.
+ * Si la sesion es valida, devuelve unicamente los datos del propio usuario.
  */
 @RestController
 @RequestMapping("/api/employees")
@@ -42,10 +37,17 @@ public class EmployeeController {
     }
 
     @GetMapping("/view")
-    public ResponseEntity<Map<String, Object>> view(@RequestParam("emp_id") Long empId) {
-        // IDOR: se confia ciegamente en el emp_id provisto por el cliente.
-        // No hay validacion de autorizacion de ningun tipo.
-        Empleado empleado = employeeRepository.findById(empId);
+    public ResponseEntity<Map<String, Object>> view(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+
+        if (session == null || session.getAttribute("username") == null) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("mensaje", "No autenticado");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+        }
+
+        String username = (String) session.getAttribute("username");
+        Empleado empleado = employeeRepository.findByUsername(username);
 
         if (empleado == null) {
             Map<String, Object> error = new HashMap<>();
@@ -58,7 +60,6 @@ public class EmployeeController {
         perfil.put("username", empleado.getUsername());
         perfil.put("nombreCompleto", empleado.getNombreCompleto());
         perfil.put("rol", empleado.getRol());
-        // Dato confidencial expuesto sin control de acceso.
         perfil.put("salario", empleado.getSalario());
 
         return ResponseEntity.ok(perfil);
